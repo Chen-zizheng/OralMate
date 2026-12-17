@@ -42,7 +42,7 @@ def wait(check,timeout=2):
         if check():
             return
         time.sleep(.01)
-    raise AssertionError((app.status['text'],app.boxes[2].get('1.0','end-1c'),len(app.history)))
+    raise AssertionError((app.status['text'],app.reading.value,len(app.history)))
 
 started=threading.Event()
 allow=threading.Event()

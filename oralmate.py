@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 from local_ai import LocalAI
 from display_privacy import InlineChoice, set_capture_exclusion
+from reading_ui import ReadingView
 
 if sys.stderr is None:
     sys.stderr = open(os.devnull, 'w')
@@ -109,11 +110,16 @@ class App:
         self.cards.columnconfigure(0,weight=1)
         self.boxes=[]
         for i,(name,col,font,size,w) in enumerate([
-            ('原话  /  EN',MUTED,'Segoe UI',17,3),('中文翻译',SKY,'Microsoft YaHei UI',17,3),
-            ('简单英语  /  SPEAK',MINT,'Segoe UI',21,6),('中文要点',AMBER,'Microsoft YaHei UI',16,2)]):
-            self.cards.rowconfigure(i,weight=w)
+            ('原话  /  EN',MUTED,'Segoe UI',17,2),('中文翻译',SKY,'Microsoft YaHei UI',17,2),
+            ('简单英语  /  SPEAK',MINT,'Segoe UI',21,11),('中文要点',AMBER,'Microsoft YaHei UI',16,1)]):
+            self.cards.rowconfigure(i,weight=w,minsize=128 if i==2 else 0)
             f=tk.Frame(self.cards,bg=PANEL)
             f.grid(row=i,column=0,sticky='nsew',pady=(5,0))
+            if i==2:
+                self.reading=ReadingView(f)
+                self.reading.pack(fill='both',expand=True)
+                self.boxes.append(self.reading)
+                continue
             self.label(f,name,13,col,True,PANEL).pack(anchor='w',padx=11,pady=(4,0))
             box=tk.Text(f,height=1,width=1,wrap='word' if i in (0,2) else 'char',
                         fg=FG if i!=2 else MINT,bg=PANEL,font=(font,size*-1),
@@ -164,6 +170,9 @@ class App:
 
     def render(self,items):
         for box,s in zip(self.boxes,items):
+            if box is self.reading:
+                box.show(s)
+                continue
             if box.get('1.0','end-1c')!=s:
                 box.configure(state='normal')
                 box.delete('1.0','end')
@@ -404,7 +413,7 @@ class App:
                 elif kind=='skip':
                     self.last.pop(key,None)
                     self.note(('● 听译中  ·  ' if self.listening() else '未收音  ·  ')+val,AMBER)
-                    if self.boxes[2].get('1.0','end-1c').startswith(('临时字幕','正在准备答复')):
+                    if self.reading.value.startswith(('临时字幕','正在准备答复')):
                         self.render([self.boxes[i].get('1.0','end-1c') for i in (0,1)] +
                                     ['请核对原话，点「生成答复」重试。',''])
                 elif kind=='done':

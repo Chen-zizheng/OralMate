@@ -4,6 +4,17 @@
 
 适用于 Windows x64 的英语口语练习助手。识别所选耳机或扬声器里的英语，显示原文、简体中文翻译、简单英语参考答复和中文要点。可以与 Discord 等通话软件一起使用，无需登录或填写 API 密钥。使用前请取得参与者同意，并遵守课堂、测试和直播规则。
 
+## 从 v1.0.0 更新到 v1.1.0
+
+- **安装版**　退出听答，运行上方新版安装包，选择之前的安装目录。原有模型和依赖完整时会直接复用，不需要先卸载。
+- **解压版**　退出听答，把 [ZIP 版升级包](https://github.com/Chen-zizheng/OralMate/releases/download/v1.1.0/OralMate-Patch-1.0.0-to-1.1.0.zip) 里的文件解压到原来的 `Start.cmd` 所在目录，确认替换同名文件，再运行 `Start.cmd`。升级包不含运行环境，首次安装请用上方 EXE。
+
+## 英文跟读
+
+在“简单英语”栏切换 **逐词**、**整句** 或 **关闭**。逐词模式将汉字放在对应英语单词下方，跟随单词换行。整句模式在每句英文后面显示一行近似读音。**复制英文** 只复制原文。
+
+注音离线生成，不额外调用模型。汉字只提示近似音，无法准确表达重音、连读、词尾辅音或所有多音词。未识别的词会标为“—”。
+
 ## 安装和试用
 
 1. 双击 **OralMate-Setup-x64.exe**，确认安装目录并点击 **安装**。仅安装到当前用户，无需预装 Python。安装包未做代码签名，请确认下载来自上方的项目发布页。
@@ -38,7 +49,7 @@
 
 ## 第三方项目
 
-安装向导使用 [Inno Setup](https://jrsoftware.org/inno-setup/) 制作。模型未包含在仓库和安装包中。下列资源由安装脚本从各自的发布站点获取，各自适用其项目条款。
+安装向导使用 [Inno Setup](https://jrsoftware.org/inno-setup/) 制作。随包提供的 `cmu-en.tsv.gz` 来自 [Carnegie Mellon University 的 CMUdict](https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690)，保留筛选词条的第一种读音并去除重音标记，详见[词典许可](CMUdict-LICENSE.txt)。模型未包含在仓库和安装包中。下列资源由安装脚本从各自的发布站点获取，各自适用其项目条款。
 
 | 组件 | 用途 | 来源 |
 | --- | --- | --- |
@@ -54,4 +65,4 @@
 
 使用带简体中文语言文件的 Inno Setup 7.1.1，在仓库根目录执行 `ISCC.exe OralMate.iss`，输出为 `dist\OralMate-Setup-x64.exe`。
 
-源码版准备完成后可使用 `.runtime\python\python.exe -E -s -X utf8 test_stop.py` 验证停止与手动补答。另有 test_local.py（加载模型）和 test_privacy.py（显示两个短暂的色块窗口，只检查重叠处一个像素）。测试前请关闭正在运行的听答以节省内存。
+源码版准备完成后可使用 `.runtime\python\python.exe -E -s -X utf8 test_stop.py` 验证停止与手动补答。另有 test_reading.py（注音与排版）、test_local.py（加载模型）和 test_privacy.py（显示两个短暂的色块窗口，只检查重叠处一个像素）。测试前请关闭正在运行的听答以节省内存。

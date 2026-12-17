@@ -3,4 +3,5 @@
 *.py text eol=lf
 *.wav binary
 *.ico binary
+*.gz binary
 *.iss text eol=crlf

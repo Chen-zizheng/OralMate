@@ -1,4 +1,4 @@
-﻿#define AppVer "1.0.0"
+﻿#define AppVer "1.1.0"
 [Setup]
 AppId={{230E2149-E703-496D-A501-CFC040D3560C}
 AppName=听答 OralMate
@@ -47,6 +47,10 @@ Source: "Start.cmd"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "setup_local.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "requirements.txt"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "oralmate.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
+Source: "reading.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
+Source: "reading_ui.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
+Source: "cmu-en.tsv.gz"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
+Source: "CMUdict-LICENSE.txt"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "display_privacy.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "listen.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "local_ai.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
