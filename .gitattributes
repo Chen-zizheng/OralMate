@@ -1,0 +1,6 @@
+* text=auto
+*.cmd text eol=crlf
+*.py text eol=lf
+*.wav binary
+*.ico binary
+*.iss text eol=crlf

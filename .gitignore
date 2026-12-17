@@ -1,0 +1,17 @@
+.runtime/
+engine/
+models/
+.venv/
+__pycache__/
+*.py[cod]
+*.zip
+*.log
+*.part
+*.gguf
+*.bin
+.env*
+*.wav
+!example.wav
+Thumbs.db
+dist/
+*.exe
