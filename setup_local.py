@@ -99,6 +99,12 @@ def install():
         print('[4/4] Preparing',name,flush=True)
         download(path,url+'?download=true',size,digest)
         marker.write_text(f'{digest}:{size}:{path.stat().st_mtime_ns}')
+    print('[Course] Preparing local lecture index...',flush=True)
+    try:
+        subprocess.run([sys.executable,'-I','-B','-X','utf8',str(BASE/'course_setup.py')],
+                       check=True,timeout=140)
+    except (OSError,subprocess.SubprocessError) as exc:
+        print('Course unavailable. Run Start.cmd again to retry.',exc,flush=True)
     print('Ready.',flush=True)
 
 if __name__=='__main__':

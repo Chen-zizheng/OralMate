@@ -6,6 +6,7 @@ start=time.monotonic()
 root=tk.Tk()
 root.withdraw()
 app=App(root)
+app.use_course.set(False)
 def wait(check,limit=110):
     prev=''
     t=time.monotonic()

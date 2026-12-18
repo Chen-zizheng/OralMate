@@ -14,7 +14,7 @@ if exist ".runtime\python\pythonw.exe" if exist ".runtime\python.ready" goto pre
 echo OralMate - Windows x64
 echo First start needs about 3.2 GB of downloads and 5 GB of free space.
 echo Python, libraries, llama.cpp and models stay in this folder.
-echo Network sources: GitHub, PyPI, Hugging Face.
+echo Network sources: GitHub, PyPI, Hugging Face, users.iit.uni-miskolc.hu.
 echo Press any key to continue, or close this window to cancel.
 if /I not "%~1"=="--installer" pause >nul
 if not exist ".runtime" mkdir ".runtime"

@@ -1,4 +1,4 @@
-﻿#define AppVer "1.1.0"
+﻿#define AppVer "1.2.0"
 [Setup]
 AppId={{230E2149-E703-496D-A501-CFC040D3560C}
 AppName=听答 OralMate
@@ -38,13 +38,15 @@ Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Messages]
 SelectDirDesc=请选择听答的安装位置，然后点击“安装”。
-DiskSpaceMBLabel=首次安装需联网下载约 3.2 GB，建议预留 5 GB 可用空间。安装后可离线使用。
+DiskSpaceMBLabel=首次安装需联网下载约 3.2 GB，建议预留 5 GB。将从课程网站获取讲义并在本机建立索引。
 FinishedHeadingLabel=听答已安装完成
 FinishedLabel=可以从桌面或开始菜单打开听答。第一次启动请等待模型预热，再点击“模拟一题”。
 
 [Files]
 Source: "Start.cmd"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "setup_local.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
+Source: "course_setup.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
+Source: "course.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "requirements.txt"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "oralmate.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
 Source: "reading.py"; DestDir: "{app}\OralMateFiles"; Flags: ignoreversion
@@ -70,6 +72,7 @@ Filename: "{app}\OralMateFiles\.runtime\python\pythonw.exe"; Parameters: "-E -s 
 Type: filesandordirs; Name: "{app}\OralMateFiles\.runtime"
 Type: filesandordirs; Name: "{app}\OralMateFiles\engine"
 Type: filesandordirs; Name: "{app}\OralMateFiles\models"
+Type: filesandordirs; Name: "{app}\OralMateFiles\course-data"
 Type: filesandordirs; Name: "{app}\OralMateFiles\__pycache__"
 Type: dirifempty; Name: "{app}\OralMateFiles"
 #endif
@@ -110,6 +113,7 @@ begin
   else if Pos('[3/4]', S) = 1 then SetStage('正在准备本地推理程序', 55, 70)
   else if Pos('[4/4] Preparing english/model.bin', S) = 1 then SetStage('正在下载英语识别模型（484 MB）',75,225)
   else if Pos('[4/4] Preparing qwen.gguf', S) = 1 then SetStage('正在下载中文翻译与英语回答模型（2.5 GB）',225,995)
+  else if Pos('[Course]', S) = 1 then SetStage('正在校验讲义并建立本地索引',995,999)
   else if Pos('Ready.', S) = 1 then SetStage('正在完成安装',1000,1000);
   if (Pos('Setup error:', S) = 1) or (Pos('curl:', S) = 1) or (Pos('ERROR:', S) = 1) then
     Detail := Copy(S,1,160);
@@ -144,6 +148,7 @@ begin
       SetStage('正在准备独立运行环境',1,10);
       StageFile('Start.cmd', Folder);
       StageFile('setup_local.py', Folder);
+      StageFile('course_setup.py', Folder);
       StageFile('requirements.txt', Folder);
       if not ExecAndLogOutput(ExpandConstant('{cmd}'), '/D /C Start.cmd --installer',Folder,
         SW_HIDE,ewWaitUntilTerminated,Code,@SetupOutput) or (Code<>0) then

@@ -25,8 +25,9 @@ class AI:
 def capture(device,stop,submit,meter,opened):
     p=listen.Phrases(submit)
     opened()
-    for _ in range(frames):
-        p.feed(np.full(1600,0.02,dtype='float32'))
+    speech=listen.sample()
+    for i in range(frames):
+        p.feed(speech[i*1600:(i+1)*1600])
     if natural:
         for _ in range(12):
             p.feed(np.zeros(1600,dtype='float32'))
@@ -54,6 +55,7 @@ with patch.object(oralmate,'LocalAI',AI), patch.object(listen,'devices',return_v
      patch.object(oralmate.winsound,'PlaySound'):
     asr.return_value.decode.return_value=Q
     app=oralmate.App(root)
+    app.use_course.set(False)
     try:
         wait(lambda:app.ready)
         for frames,natural,action in [(34,False,'partial'),(15,False,'short'),(36,True,'generating'),(36,True,'clear'),(34,False,'manual')]:

@@ -1,11 +1,12 @@
 from pathlib import Path
-import os, sys, threading, queue, ctypes, re, winsound
+import os, sys, threading, queue, ctypes, re, winsound, math
 from collections import deque
 import tkinter as tk
 from tkinter import ttk
 from local_ai import LocalAI
 from display_privacy import InlineChoice, set_capture_exclusion
 from reading_ui import ReadingView
+from course import Course, anchors, evidence, page_labels, supported_question, parse_answer, quoted_page
 
 if sys.stderr is None:
     sys.stderr = open(os.devnull, 'w')
@@ -47,6 +48,11 @@ class App:
         self.context=''
         self.current=''
         self.engine=''
+        self.course=None
+        self.use_course=tk.BooleanVar(value=True)
+        self.sources=()
+        self.source_panel=None
+        self.source_mode=''
         self.busy=False
         self.closed=False
         root.title('听答  /  Software Technology')
@@ -54,9 +60,9 @@ class App:
             root.iconbitmap(str(BASE/'oral.ico'))
         root.configure(bg=BG)
         sw,sh=root.winfo_screenwidth(),root.winfo_screenheight()
-        width,height=min(710,sw-40),min(800,sh-85)
+        width,height=min(760,sw-40),min(855,sh-85)
         root.geometry(f'{width}x{height}+{max(0,sw-width-48)}+28')
-        root.minsize(565,620)
+        root.minsize(565,665)
         root.protocol('WM_DELETE_WINDOW',self.close)
         self.private=tk.BooleanVar(value=True)
         self.pin=tk.BooleanVar(value=True)
@@ -82,9 +88,22 @@ class App:
         line=self.row(7)
         self.level=ttk.Progressbar(line,length=82,maximum=100)
         self.level.pack(side='right',padx=2)
+        self.signal=self.label(line,'',13,MUTED)
+        self.signal.pack(side='right',padx=5)
+        self.recent_levels=deque(maxlen=10)
         self.status=self.label(line,'正在启动本地模型，尚未收音…',14,AMBER)
         self.status.pack(side='left',fill='x',expand=True)
         self.label(self.row(3),'只听所选设备的播放声，含其他应用  ·  不开麦，不保存音频',13,MUTED).pack(anchor='w')
+        source_row=self.row(4)
+        self.course_check=tk.Checkbutton(source_row,text='课件优先',variable=self.use_course,bg=BG,fg=FG,
+                selectcolor=PANEL,activebackground=BG,activeforeground=FG,font=('Microsoft YaHei UI',-14))
+        self.course_check.pack(side='left')
+        self.general=self.btn(source_row,'本题通用回答',lambda:self.manual(True))
+        self.general.pack(side='right')
+        self.source_btn=self.btn(source_row,'查看原文',self.show_source)
+        self.source_btn.pack(side='right',padx=6)
+        self.source_note=self.label(source_row,'正在载入课件…',13,SKY)
+        self.source_note.pack(side='left',fill='x',expand=True,padx=4)
         dock=tk.Frame(root,bg=BG)
         dock.pack(side='bottom',fill='x',padx=16,pady=(8,12))
         self.label(dock,'没听清时  /  Could you repeat the last part a little more slowly?',15,AMBER).pack(anchor='w',pady=(0,5))
@@ -168,7 +187,68 @@ class App:
     def note(self,msg,color=MUTED):
         self.status.configure(text=msg,fg=color)
 
+    def close_source(self):
+        if self.source_panel is not None:
+            self.source_panel.destroy()
+            self.source_panel=None
+
+    def show_source(self):
+        if self.source_panel is not None:
+            self.close_source()
+            return
+        if not self.sources:
+            return
+        # Stay inside the main window so the source text shares its display settings.
+        self.source_panel=panel=tk.Frame(self.cards,bg=PANEL)
+        panel.place(x=0,y=0,relwidth=1,relheight=1)
+        panel.lift()
+        head=tk.Frame(panel,bg=PANEL)
+        head.pack(fill='x',padx=9,pady=7)
+        self.btn(head,'返回答复',self.close_source).pack(side='right')
+        self.label(head,'老师课件  /  PDF 提取原文 · 按页码核对',14,SKY,True,PANEL).pack(side='left')
+        scroll=ttk.Scrollbar(panel,orient='vertical')
+        scroll.pack(side='right',fill='y')
+        body=tk.Text(panel,bg=PANEL,fg=FG,relief='flat',wrap='word',font=('Segoe UI',-17),
+                     padx=14,pady=6,spacing3=4,yscrollcommand=scroll.set)
+        body.pack(fill='both',expand=True)
+        scroll.configure(command=body.yview)
+        body.tag_configure('title',foreground=MINT,font=('Microsoft YaHei UI',-16,'bold'))
+        for page in self.sources:
+            body.insert('end',page.label+'\n','title')
+            body.insert('end',page.text+'\n\n')
+        body.configure(state='disabled')
+
+    def show_refs(self,pages,mode):
+        if self.sources!=pages:
+            self.close_source()
+        self.sources=pages
+        self.source_mode=mode
+        self.source_btn.configure(state='normal' if pages else 'disabled')
+        if mode=='slides':
+            msg='课内 · '+page_labels(pages)
+        elif mode=='extension':
+            msg='课内延伸 · 通用回答'
+        elif mode=='outside':
+            msg='疑似超纲 · 通用回答'
+        elif mode=='uncertain':
+            msg='范围待确认 · 通用回答'
+        elif mode=='unavailable':
+            msg='课件未载入 · 通用回答'
+        elif mode=='checking':
+            msg='正在核对课件…'
+        elif mode=='general':
+            msg='通用回答 · 未依据课件'
+        elif mode=='pending':
+            msg='等待完整问题…'
+        else:
+            msg='依据不足时自动用通用回答' if self.course else '课件未载入'
+        self.source_note.configure(text=msg,fg=AMBER if mode in ('extension','outside','uncertain','unavailable','general') else SKY)
+
     def render(self,items):
+        if len(items)>4:
+            self.show_refs(items[4],items[5])
+        elif not any(items):
+            self.show_refs((),'')
         for box,s in zip(self.boxes,items):
             if box is self.reading:
                 box.show(s)
@@ -190,6 +270,8 @@ class App:
         self.demo.configure(text='播放试音' if active else '模拟一题',
                             state='normal' if self.ready and not stopping else 'disabled')
         self.ask.configure(state='normal' if self.ready else 'disabled')
+        self.general.configure(state='normal' if self.ready else 'disabled')
+        self.source_btn.configure(state='normal' if self.sources else 'disabled')
 
     def load_devices(self):
         try:
@@ -214,6 +296,22 @@ class App:
     def listening(self):
         return self.stop is not None and not self.stop.is_set()
 
+    def show_level(self, value=None):
+        if value is None:
+            self.recent_levels.clear()
+            self.level['value']=0
+            self.signal.configure(text='')
+            return
+        self.recent_levels.append(value)
+        self.level['value']=max(0,min(100,100+25*math.log10(max(value,1e-6))))
+        peak=max(self.recent_levels)
+        if peak <= self.audio.MIN_RMS:
+            self.signal.configure(text='等待播放声',fg=MUTED)
+        elif peak < .003:
+            self.signal.configure(text='声音偏小',fg=AMBER)
+        else:
+            self.signal.configure(text='收到播放声',fg=MINT)
+
     def invalidate(self):
         self.epoch+=1
         self.last.clear()
@@ -221,7 +319,7 @@ class App:
             self.stop.set()
             self.stop=None
             winsound.PlaySound(None,0)
-        self.level['value']=0
+        self.show_level()
         self.controls()
 
     def clear(self):
@@ -251,7 +349,7 @@ class App:
         self.entry.insert(0,q)
         self.entry.xview_moveto(0)
 
-    def manual(self):
+    def manual(self,force_general=False):
         q=self.entry.get().strip() or self.current
         if not self.ready:
             return
@@ -261,7 +359,7 @@ class App:
         self.invalidate()
         self.edit(q)
         self.note('手动答题中  ·  已停止收音',AMBER)
-        self.submit(self.epoch,0,q,True,self.link.get())
+        self.submit(self.epoch,0,q,True,self.link.get(),force_general)
 
     def practice(self):
         if self.stop:
@@ -281,7 +379,7 @@ class App:
             # Stop the device only. Final recognition and replies still belong to this session.
             self.stop.set()
             winsound.PlaySound(None,0)
-            self.level['value']=0
+            self.show_level()
             self.controls()
             self.note('已停收音  ·  正在处理最后一句…',SKY)
             return
@@ -303,16 +401,20 @@ class App:
                 self.events.put((e,'stopped',error))
         thread(run)
 
-    def submit(self,e,uid,data,final,link):
+    def submit(self,e,uid,data,final,link,force_general=False):
         key=(e,uid)
         token=object()
         self.last[key]=token
-        self.jobs.put((key,token,data,final,link))
+        self.jobs.put((key,token,data,final,link,self.use_course.get() and not force_general))
 
     def worker(self):
         try:
             import listen
             self.audio=listen
+            try:
+                self.course=Course()
+            except (OSError,ValueError,KeyError,AssertionError):
+                self.course=None
             model=listen.Recognizer()
             engine=self.ai.start()
             self.events.put((None,'loading','正在预热英语回答和中文翻译…'))
@@ -326,7 +428,7 @@ class App:
             self.ai.close()
             return
         while not self.closed:
-            key,token,data,final,link=self.jobs.get()
+            key,token,data,final,link,prefer_course=self.jobs.get()
             e,uid=key
             def valid():
                 return not self.closed and self.last.get(key) is token and self.epoch==e
@@ -338,14 +440,15 @@ class App:
             try:
                 previous=self.context if link else ''
                 emit('state','正在识别英语…' if final else '正在识别长句…')
-                q=data if isinstance(data,str) else model.decode(data)
+                q=data if isinstance(data,str) else model.decode(data,final=final)
                 if not valid():
                     continue
                 if not q:
-                    emit('skip','未辨认出清晰英语')
+                    emit('skip','有声音，未辨认出清晰英语')
                     continue
                 emit('question',q)
-                values=[q,'','正在准备答复…' if final else '临时字幕，等停顿后自动回答。也可以点「停止听译」立即收尾。','']
+                mode=('checking' if prefer_course else 'general') if final else 'pending'
+                values=[q,'','正在准备答复…' if final else '临时字幕，等停顿后自动回答。也可以点「停止听译」立即收尾。','',(),mode]
                 emit('view',values.copy())
                 emit('state','正在翻译…' if final else '临时字幕  ·  持续听译中')
                 for s in self.ai.reply(q,partial=True):
@@ -353,19 +456,76 @@ class App:
                         break
                     values[1]=s.strip()
                     emit('view',values.copy())
-                if final and valid():
-                    emit('state','正在生成英文参考答复…')
+                if not final or not valid():
+                    continue
+                pages=()
+                related=False
+                topic=''
+                if prefer_course and not self.course:
+                    values[5]='unavailable'
+                elif prefer_course:
+                    pages=tuple(self.course.lookup(q,previous))
+                    related=self.course.has_topic(q,previous,pages)
+                    values[5]='extension' if related else 'uncertain'
+                    if not pages:
+                        emit('state','正在按题意核对课程范围…')
+                        try:
+                            topic=self.ai.topic(q,previous)
+                        except (RuntimeError,OSError):
+                            topic=''
+                        if not valid():
+                            continue
+                        # A mixed comparison can involve a known subject and an
+                        # unknown one. A single recovered topic cannot answer both.
+                        known=anchors(self.course.search_terms(q,previous))
+                        if topic=='out':
+                            if not known:
+                                values[5]='outside'
+                        elif topic and not re.search(r'\b(compare|vs|versus|difference|differences|differ|contrast)\b',q,re.I):
+                            pages=tuple(self.course.lookup(topic))
+                            related=bool(pages)
+                            if related:
+                                values[5]='extension'
+                if pages and supported_question(q,pages) and valid():
+                    emit('state','正在根据课件整理英文短答…')
+                    values[2]='正在核对课件…'
+                    values[5]='checking'
+                    emit('view',values.copy())
+                    raw=''
+                    for raw in self.ai.lecture(q,evidence(pages),previous,topic):
+                        if not valid():
+                            break
+                    if not valid():
+                        continue
+                    result=parse_answer(raw,pages)
+                    if topic and result:
+                        match=quoted_page(raw,pages)
+                        if match:
+                            pages=(match,)
+                        else:
+                            result=None
+                    if result:
+                        values[2],values[3]=result
+                        values[4:]=[pages,'slides']
+                    else:
+                        # A malformed response is not evidence that the question is outside the course.
+                        values[5]='extension' if related and re.match(r'^NONE\b',raw.strip(),re.I) else 'uncertain'
+                if values[5]!='slides' and valid():
+                    # Keep the original question, translation, context and live audio session.
+                    emit('state','正在生成通用回答…')
+                    values[2]='正在生成通用回答…'
+                    emit('view',values.copy())
                     values[2]=''
                     for s in self.ai.reply(q,previous):
                         if not valid():
                             break
                         values[2],values[3]=split_reply(s)
                         emit('view',values.copy())
-                    if valid():
-                        if not values[2].strip():
-                            raise RuntimeError('没有收到英文答案')
-                        self.context=q+'\n'+values[2]
-                        emit('done',values)
+                if valid():
+                    if not values[2].strip():
+                        raise RuntimeError('没有收到英文答案')
+                    self.context=q+'\n'+values[2]
+                    emit('done',values)
             except Exception as exc:
                 emit('skip','处理失败，请重试  '+str(exc)[:55])
 
@@ -377,18 +537,20 @@ class App:
             if kind=='ready':
                 self.engine=value
                 self.ready=True
+                self.show_refs((),'')
                 self.load_devices()
             elif kind in ('error','loading'):
                 self.note(value,AMBER)
             elif kind=='level':
                 if self.listening():
-                    self.level['value']=min(100,600*value**.65)
+                    self.show_level(value)
             elif kind=='open':
                 if self.listening():
+                    self.show_level(0)
                     self.idle()
             elif kind=='stopped':
                 self.stop=None
-                self.level['value']=0
+                self.show_level()
                 self.controls()
                 if value:
                     self.note('连接失败，请刷新设备  '+value[:48],AMBER)
@@ -413,7 +575,7 @@ class App:
                 elif kind=='skip':
                     self.last.pop(key,None)
                     self.note(('● 听译中  ·  ' if self.listening() else '未收音  ·  ')+val,AMBER)
-                    if self.reading.value.startswith(('临时字幕','正在准备答复')):
+                    if self.reading.value.startswith(('临时字幕','正在准备答复','正在核对课件','正在生成通用回答')):
                         self.render([self.boxes[i].get('1.0','end-1c') for i in (0,1)] +
                                     ['请核对原话，点「生成答复」重试。',''])
                 elif kind=='done':
